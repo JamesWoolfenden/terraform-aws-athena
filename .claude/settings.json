@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/Users/jim_w/go/bin/**)",
+      "Bash(grep -iE \"^\\(policy|resource|reason|scope|path|until|expires|file|line\\)$\")",
+      "Bash(grep -n \"^suppressions:\\\\|suppressions:$\\\\| suppressions:\")",
+      "Bash(holden scan *)",
+      "Bash(python -c ' *)",
+      "Bash(go env *)",
+      "Bash(holden render *)",
+      "Read(//c/Users/jim_w/AppData/Local/Temp/holden-work/holden/**)",
+      "Bash(echo \"BUILD:$?\")",
+      "Bash(where terraform *)",
+      "Bash(cd \"C:\\\\Users\\\\jim_w\\\\AppData\\\\Local\\\\Temp\\\\holden-work\\\\holden\" && find policies -iname \"*lifecycle*\" *)"
+    ]
+  }
+}

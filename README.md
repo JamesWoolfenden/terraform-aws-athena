@@ -25,7 +25,6 @@ Include this as a module in your existing Terraform code - _module.athena.tf_:
 module "athena" {
   source      = "JamesWoolfenden/athena/aws"
   version     = "0.1.2"
-  common_tags = var.common_tags
   kms_key_arn = var.kms_key_arn
 }
 ```
@@ -67,29 +66,33 @@ No modules.
 | Name | Type |
 | ---- | ---- |
 | [aws_athena_database.examplea](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/athena_database) | resource |
-| [aws_athena_workgroup.example](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/athena_workgroup) | resource |
+| [aws_athena_workgroup.pike](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/athena_workgroup) | resource |
 | [aws_s3_bucket.examplea](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket) | resource |
+| [aws_s3_bucket_lifecycle_configuration.examplea](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_lifecycle_configuration) | resource |
+| [aws_s3_bucket_logging.examplea](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_logging) | resource |
 | [aws_s3_bucket_public_access_block.examplea](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_public_access_block) | resource |
 | [aws_s3_bucket_server_side_encryption_configuration.examplea](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_server_side_encryption_configuration) | resource |
+| [aws_s3_bucket_versioning.examplea](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_versioning) | resource |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_bucket_name"></a> [bucket\_name](#input\_bucket\_name) | n/a | `string` | n/a | yes |
-| <a name="input_common_tags"></a> [common\_tags](#input\_common\_tags) | This is to help you add tags to your cloud objects | `map(any)` | n/a | yes |
+| <a name="input_bucket_name"></a> [bucket\_name](#input\_bucket\_name) | Name of the S3 bucket | `string` | n/a | yes |
 | <a name="input_database"></a> [database](#input\_database) | Name of the database | `string` | `"mydatabase"` | no |
-| <a name="input_encryption_option"></a> [encryption\_option](#input\_encryption\_option) | (optional) describe your variable | `string` | `"SSE_KMS"` | no |
+| <a name="input_encryption_option"></a> [encryption\_option](#input\_encryption\_option) | The encryption option for the Athena database | `string` | `"SSE_KMS"` | no |
 | <a name="input_kms_key_arn"></a> [kms\_key\_arn](#input\_kms\_key\_arn) | The ARN of your KMS key in AWS | `string` | n/a | yes |
-| <a name="input_workgroup_name"></a> [workgroup\_name](#input\_workgroup\_name) | n/a | `string` | `"examplea"` | no |
+| <a name="input_lifecycle_rules"></a> [lifecycle\_rules](#input\_lifecycle\_rules) | Lifecycle rules for the S3 bucket (expiration\_days, noncurrent\_version\_expiration\_days and abort\_incomplete\_multipart\_upload\_days). | `map(any)` | <pre>{<br/>  "abort_incomplete_multipart_upload_days": 7,<br/>  "expiration_days": 365,<br/>  "noncurrent_version_expiration_days": 30<br/>}</pre> | no |
+| <a name="input_logging_target_bucket"></a> [logging\_target\_bucket](#input\_logging\_target\_bucket) | The name of the S3 bucket where access logs will be stored | `string` | n/a | yes |
+| <a name="input_workgroup_name"></a> [workgroup\_name](#input\_workgroup\_name) | Name of the workgroup | `string` | `"examplea"` | no |
 
 ## Outputs
 
 | Name | Description |
 | ---- | ----------- |
-| <a name="output_bucket"></a> [bucket](#output\_bucket) | n/a |
-| <a name="output_database"></a> [database](#output\_database) | n/a |
-| <a name="output_workgroup"></a> [workgroup](#output\_workgroup) | n/a |
+| <a name="output_bucket"></a> [bucket](#output\_bucket) | The name of the S3 bucket |
+| <a name="output_database"></a> [database](#output\_database) | The name of the athena database |
+| <a name="output_workgroup"></a> [workgroup](#output\_workgroup) | The name of the Athena workgroup |
 <!-- END OF PRE-COMMIT-TERRAFORM DOCS HOOK -->
 
 ## Policy
@@ -98,6 +101,7 @@ No modules.
 The Terraform resource required is:
 
 ```golang
+# apply role — full permissions for terraform apply
 resource "aws_iam_policy" "terraform_pike" {
   name_prefix = "terraform_pike"
   path        = "/"
@@ -118,8 +122,6 @@ resource "aws_iam_policy" "terraform_pike" {
                 "athena:GetWorkGroup",
                 "athena:ListTagsForResource",
                 "athena:StartQueryExecution",
-                "athena:TagResource",
-                "athena:UntagResource",
                 "athena:UpdateWorkGroup"
             ],
             "Resource": [
@@ -189,9 +191,63 @@ resource "aws_iam_policy" "terraform_pike" {
                 "s3:ListBucket",
                 "s3:ListBucketMultipartUploads",
                 "s3:ListMultipartUploadParts",
+                "s3:PutBucketLogging",
                 "s3:PutBucketPublicAccessBlock",
+                "s3:PutBucketVersioning",
                 "s3:PutEncryptionConfiguration",
+                "s3:PutLifecycleConfiguration",
                 "s3:PutObject"
+            ],
+            "Resource": [
+                "*"
+            ]
+        }
+    ]
+})
+}
+
+# plan role — read-only permissions for terraform plan
+resource "aws_iam_policy" "terraform_pike_plan" {
+  name_prefix = "terraform_pike_plan"
+  path        = "/"
+  description = "Pike Autogenerated policy from IAC"
+
+  policy = jsonencode({
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "VisualEditor0",
+            "Effect": "Allow",
+            "Action": [
+                "athena:GetWorkGroup",
+                "athena:ListTagsForResource"
+            ],
+            "Resource": [
+                "*"
+            ]
+        },
+        {
+            "Sid": "VisualEditor1",
+            "Effect": "Allow",
+            "Action": [
+                "s3:GetAccelerateConfiguration",
+                "s3:GetBucketAcl",
+                "s3:GetBucketCORS",
+                "s3:GetBucketLogging",
+                "s3:GetBucketObjectLockConfiguration",
+                "s3:GetBucketPolicy",
+                "s3:GetBucketRequestPayment",
+                "s3:GetBucketTagging",
+                "s3:GetBucketVersioning",
+                "s3:GetBucketWebsite",
+                "s3:GetEncryptionConfiguration",
+                "s3:GetLifecycleConfiguration",
+                "s3:GetObject",
+                "s3:GetObjectAcl",
+                "s3:GetReplicationConfiguration",
+                "s3:ListBucket",
+                "s3:ListBucketMultipartUploads",
+                "s3:ListMultipartUploadParts"
             ],
             "Resource": [
                 "*"

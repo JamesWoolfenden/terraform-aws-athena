@@ -1,4 +1,4 @@
-resource "aws_athena_workgroup" "example" {
+resource "aws_athena_workgroup" "pike" {
   name = var.workgroup_name
 
   configuration {
@@ -6,14 +6,12 @@ resource "aws_athena_workgroup" "example" {
     publish_cloudwatch_metrics_enabled = true
 
     result_configuration {
-      output_location = "s3://{aws_s3_bucket.example.bucket}/output/"
+      output_location = "s3://${aws_s3_bucket.examplea.bucket}/output/"
 
       encryption_configuration {
-        encryption_option = "SSE_KMS"
+        encryption_option = var.encryption_option
         kms_key_arn       = var.kms_key_arn
       }
     }
   }
-
-  tags = var.common_tags
 }

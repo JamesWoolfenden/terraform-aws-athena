@@ -1,0 +1,27 @@
+id: HLD_PROPOSED_001
+name: Athena databases must not hardcode force_destroy
+principle: backup-and-recovery
+severity: MEDIUM
+rationale: |
+  Setting force_destroy = true on an aws_athena_database means a terraform
+  destroy (or a replace triggered by an immutable-attribute change) silently
+  removes the Glue database and the data catalog entries under it with no
+  confirmation step. Because Athena databases typically front S3 data used
+  for compliance or analytics reporting, an accidental destroy can cause
+  unrecoverable loss of catalog metadata for datasets that took significant
+  effort to register. Requiring the attribute to be explicit and non-true
+  by default forces the module author to make data-loss-on-destroy an
+  opt-in decision rather than a silent default.
+remediation: |
+  Do not hardcode `force_destroy = true`. Either omit the attribute (AWS
+  defaults to false) or expose it as a variable that defaults to false:
+
+    resource "aws_athena_database" "example" {
+      name          = var.database
+      bucket        = aws_s3_bucket.example.bucket
+      force_destroy = var.force_destroy_database # default = false
+    }
+resources:
+  aws_athena_database:
+    path: force_destroy
+    not_equals: true

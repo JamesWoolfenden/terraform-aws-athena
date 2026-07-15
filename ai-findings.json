@@ -1,0 +1,57 @@
+{
+  "findings": [
+    {
+      "confidence": "high",
+      "explanation": "The output_location value \"s3://{aws_s3_bucket.example.bucket}/output/\" uses plain braces, not ${...} interpolation, so Terraform never resolves it - it becomes a literal, invalid S3 URI. It also names aws_s3_bucket.example, a resource that does not exist (the actual bucket is aws_s3_bucket.examplea, renamed from example in commit e73bcec in 2021, with this file never updated). No deterministic rule catches this: it requires understanding Terraform's literal-vs-interpolated string syntax and cross-checking the referenced resource address against what's actually declared elsewhere in the module. Every query executed through this workgroup will fail to write results to a valid location.",
+      "file": "aws_athena_workgroup.example.tf",
+      "fix": "      output_location = \"s3://${aws_s3_bucket.examplea.bucket}/output/\"",
+      "fixable": true,
+      "id": "HOLDEN_AI_001",
+      "line": 9,
+      "principle": "reliability",
+      "related_resources": [
+        "aws_s3_bucket.examplea"
+      ],
+      "remediation": "Change line 9 to: output_location = \"s3://${aws_s3_bucket.examplea.bucket}/output/\"",
+      "resource": "aws_athena_workgroup.pike",
+      "severity": "HIGH",
+      "title": "Athena workgroup output_location is a literal string referencing a non-existent resource"
+    },
+    {
+      "confidence": "high",
+      "explanation": "force_destroy is hardcoded to true and not exposed as a variable, so every consumer of this module gets destroy-time data loss with no way to opt out. aws_athena_database has zero existing holden coverage of any kind (confirmed via coverage_by_type), so this is a genuine gap rather than a near-miss of an existing rule. A terraform destroy or a replace triggered by an immutable attribute change will silently drop the Glue database and associated catalog entries.",
+      "file": "aws_athena_database.examplea.tf",
+      "fixable": false,
+      "id": "HOLDEN_AI_002",
+      "line": 11,
+      "principle": "backup-and-recovery",
+      "related_resources": [],
+      "remediation": "Remove the hardcoded force_destroy = true, or expose it as a variable defaulting to false, e.g. force_destroy = var.force_destroy_database with a default of false.",
+      "resource": "aws_athena_database.examplea",
+      "severity": "MEDIUM",
+      "title": "aws_athena_database hardcodes force_destroy = true with no opt-out"
+    },
+    {
+      "confidence": "medium",
+      "explanation": "The default of \"SSE_KMS\" is safe, but the validation block's contains([\"SSE_KMS\", \"SSE_S3\", \"NONE\"], ...) means any caller can override with \"NONE\" and disable Athena database encryption entirely. This silently undermines the module's otherwise-consistent KMS posture: the workgroup's own result encryption (aws_athena_workgroup.example.tf:11-14) is mandatory with no equivalent escape hatch. A rules engine sees var.encryption_option at the point of use and cannot evaluate the caller-supplied value, so this requires reading the variable's own validation block to see the unsafe option is reachable at all.",
+      "file": "variables.tf",
+      "fixable": false,
+      "id": "HOLDEN_AI_003",
+      "line": 22,
+      "principle": "encryption",
+      "related_resources": [
+        "aws_athena_workgroup.pike"
+      ],
+      "remediation": "Remove \"NONE\" from the allowed values in the encryption_option validation block, or if intentional, document why callers should be able to disable encryption entirely.",
+      "resource": "aws_athena_database.examplea",
+      "severity": "LOW",
+      "title": "encryption_option variable allows \"NONE\", permitting callers to disable Athena database encryption"
+    }
+  ],
+  "suggested_policies": [
+    {
+      "rationale": "aws_athena_database has zero existing holden coverage. force_destroy = true is a single-resource, single-attribute, unambiguous boolean check - exactly what the DSL is for. The pattern (hardcoded force_destroy with no opt-out) is repeatable across any Terraform module declaring this resource type, not specific to this codebase.",
+      "yaml": "id: HLD_PROPOSED_001\nname: Athena databases must not hardcode force_destroy\nprinciple: backup-and-recovery\nseverity: MEDIUM\nrationale: |\n  Setting force_destroy = true on an aws_athena_database means a terraform\n  destroy (or a replace triggered by an immutable-attribute change) silently\n  removes the Glue database and the data catalog entries under it with no\n  confirmation step. Because Athena databases typically front S3 data used\n  for compliance or analytics reporting, an accidental destroy can cause\n  unrecoverable loss of catalog metadata for datasets that took significant\n  effort to register. Requiring the attribute to be explicit and non-true\n  by default forces the module author to make data-loss-on-destroy an\n  opt-in decision rather than a silent default.\nremediation: |\n  Do not hardcode `force_destroy = true`. Either omit the attribute (AWS\n  defaults to false) or expose it as a variable that defaults to false:\n\n    resource \"aws_athena_database\" \"example\" {\n      name          = var.database\n      bucket        = aws_s3_bucket.example.bucket\n      force_destroy = var.force_destroy_database # default = false\n    }\nresources:\n  aws_athena_database:\n    path: force_destroy\n    not_equals: true\n"
+    }
+  ]
+}

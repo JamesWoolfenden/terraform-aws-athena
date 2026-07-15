@@ -6,10 +6,15 @@ on:
     branches:
       - main
 
+concurrency:
+  group: verify-${{ github.workflow }}
+  cancel-in-progress: true
+
 permissions:
   id-token: write
   contents: write
 
 jobs:
+  # holden:ignore:HLD_CI_017: reusable workflow lives in our own org's .github repo, intentionally tracked at main
   verify:
     uses: JamesWoolfenden/.github/.github/workflows/terraform-verify.yml@main

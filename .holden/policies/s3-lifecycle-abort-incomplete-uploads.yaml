@@ -1,0 +1,37 @@
+id: HLD_AWS_247
+name: S3 lifecycle configuration should abort incomplete multipart uploads
+principle: cost
+severity: INFO
+rationale: |
+  Failed or abandoned multipart uploads to S3 are not visible as normal
+  objects in the bucket listing, but every uploaded part is billed at the
+  full S3 storage rate until explicitly cleaned up. A bucket that receives
+  multipart uploads (large files, or uploaded via SDKs/CLI tooling that
+  default to multipart for larger objects) can silently accumulate
+  substantial storage cost from incomplete uploads with no visible trace
+  in normal usage. An abort_incomplete_multipart_upload rule reclaims this
+  storage automatically after a bounded number of days, and is a distinct
+  control from object/version expiration - a lifecycle configuration can
+  have expiration rules configured and still leave this gap open.
+remediation: |
+  Add an abort_incomplete_multipart_upload block to at least one rule in
+  the aws_s3_bucket_lifecycle_configuration resource:
+
+    resource "aws_s3_bucket_lifecycle_configuration" "example" {
+      bucket = aws_s3_bucket.example.id
+
+      rule {
+        id     = "expire-old-versions"
+        status = "Enabled"
+
+        abort_incomplete_multipart_upload {
+          days_after_initiation = 7
+        }
+      }
+    }
+resources:
+  aws_s3_bucket_lifecycle_configuration:
+    path: rule
+    any_in:
+      path: abort_incomplete_multipart_upload
+      not_null: true

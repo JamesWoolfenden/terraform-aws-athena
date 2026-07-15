@@ -1,19 +1,44 @@
 
-# tfsec:ignore:aws-s3-enable-versioning tfsec:ignore:aws-s3-enable-bucket-logging
 resource "aws_s3_bucket" "examplea" {
-  # checkov:skip=CKV_AWS_145: ADD REASON
-  # checkov:skip=CKV_AWS_144: ADD REASON
-  # checkov:skip=CKV_AWS_21:
-  # checkov:skip=CKV_AWS_52:
-  # checkov:skip=CKV2_AWS_61:
-  # checkov:skip=CKV2_AWS_62:
-  # checkov:skip=CKV_AWS_18:v4 legacy
-  # checkov:skip=CKV_AWS_19:v4 legacy
-  # checkov:skip=CKV2_AWS_37:versioning not required
-  # checkov:skip=CKV2_AWS_41:logging not required
+  #checkov:skip=CKV2_AWS_62:Query-results bucket has no need for event-driven processing; not applicable to this module's use case.
+  #checkov:skip=CKV_AWS_144:Query-results bucket holds regenerable Athena output, not source-of-truth data; cross-region replication is not warranted.
   bucket = var.bucket_name
 }
 
+resource "aws_s3_bucket_logging" "examplea" {
+  bucket        = aws_s3_bucket.examplea.id
+  target_bucket = var.logging_target_bucket
+  target_prefix = "${var.bucket_name}/"
+}
+
+resource "aws_s3_bucket_versioning" "examplea" {
+  bucket = aws_s3_bucket.examplea.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "examplea" {
+  bucket = aws_s3_bucket.examplea.id
+
+  rule {
+    id     = "expire-objects"
+    status = "Enabled"
+
+    expiration {
+      days = lookup(var.lifecycle_rules, "expiration_days", 365)
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = lookup(var.lifecycle_rules, "noncurrent_version_expiration_days", 30)
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = lookup(var.lifecycle_rules, "abort_incomplete_multipart_upload_days", 7)
+    }
+  }
+}
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "examplea" {
   bucket = aws_s3_bucket.examplea.bucket
